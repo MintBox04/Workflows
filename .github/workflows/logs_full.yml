@@ -7,21 +7,16 @@ concurrency:
   group: indiamain-full-${{ github.ref }}
   cancel-in-progress: false
 
-permissions:
-  contents: write
+env:
+  DATA_REPO: MintBox04/DayAnalytics
 
 jobs:
   full_sync:
+    name: Full Sync (All Dates - Daily & Advance)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
-          fetch-depth: 1
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -31,12 +26,22 @@ jobs:
         run: |
           pip install --no-cache-dir brotli
 
+      - name: Clone DayAnalytics Repository
+        run: |
+          if [ -n "${{ secrets.GH_PAT }}" ]; then
+            git clone --depth 1 https://x-access-token:${{ secrets.GH_PAT }}@github.com/${{ env.DATA_REPO }}.git repo
+          else
+            git clone --depth 1 https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ env.DATA_REPO }}.git repo
+          fi
+
       - name: Run Full Historical Sync (All Dates - Daily & Advance)
         run: |
+          cd repo
           python full_sync.py --only all --workers 12 --refresh-meta
 
-      - name: Commit & Push Data
+      - name: Push Data to MintBox04/DayAnalytics
         run: |
+          cd repo
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -44,21 +49,23 @@ jobs:
           CURRENT_TIME=$(date -u +'%Y-%m-%d %H:%M:%S UTC')
           git commit -m "Full sync: all dates (daily+advance) - $CURRENT_TIME [skip ci]" || echo "No changes to commit"
 
-          for i in {1..10}; do
+          for i in {1..20}; do
+            echo "Push attempt $i to ${{ env.DATA_REPO }}..."
             git pull --rebase --autostash origin main || true
             if git push origin main; then
-              echo "Successfully pushed full sync"
+              echo "Successfully pushed full sync to ${{ env.DATA_REPO }}"
               break
             fi
-            sleep $((RANDOM % 5 + 3))
+            sleep 5
           done
 
       - name: Deploy to Cloudflare Pages
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
         continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          npx wrangler pages project create indiamain --production-branch=main || true
-          npx wrangler pages deploy data --project-name=indiamain --branch=main --commit-dirty=true
+          cd repo
+          npx wrangler pages project create dayanalytics --production-branch=main || true
+          npx wrangler pages deploy data --project-name=dayanalytics --branch=main --commit-dirty=true
