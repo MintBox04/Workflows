@@ -45,7 +45,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add data/datewise data/logsmain daywise/cache/target_dates.json daywise/cache/imgesdb_cache.json || true
+          git add data/datewise data/logsmain data/cache/target_dates.json data/cache/imgesdb_cache.json || true
           CURRENT_TIME=$(date -u +'%Y-%m-%d %H:%M:%S UTC')
           git commit -m "Full sync: all dates (daily+advance) - $CURRENT_TIME [skip ci]" || echo "No changes to commit"
 
