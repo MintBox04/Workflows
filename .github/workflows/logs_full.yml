@@ -1,0 +1,64 @@
+name: INDIA MAIN - FULL SYNC (ALL DATES)
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: indiamain-full-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  full_sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install --no-cache-dir brotli
+
+      - name: Run Full Historical Sync (All Dates - Daily & Advance)
+        run: |
+          python full_sync.py --only all --workers 12 --refresh-meta
+
+      - name: Commit & Push Data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add data/datewise data/logsmain daywise/cache/target_dates.json daywise/cache/imgesdb_cache.json || true
+          CURRENT_TIME=$(date -u +'%Y-%m-%d %H:%M:%S UTC')
+          git commit -m "Full sync: all dates (daily+advance) - $CURRENT_TIME [skip ci]" || echo "No changes to commit"
+
+          for i in {1..10}; do
+            git pull --rebase --autostash origin main || true
+            if git push origin main; then
+              echo "Successfully pushed full sync"
+              break
+            fi
+            sleep $((RANDOM % 5 + 3))
+          done
+
+      - name: Deploy to Cloudflare Pages
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx wrangler pages project create indiamain --production-branch=main || true
+          npx wrangler pages deploy data --project-name=indiamain --branch=main --commit-dirty=true
