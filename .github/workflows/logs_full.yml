@@ -1,22 +1,20 @@
-name: INDIA MAIN - LIVE UPDATE (TODAY, TOMORROW & TARGET DATES)
+name: INDIA MAIN - FULL SYNC (ALL DATES)
 
 on:
-  schedule:
-    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 concurrency:
-  group: indiamain-live-${{ github.ref }}
-  cancel-in-progress: true
+  group: indiamain-full-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   DATA_REPO: MintBox04/DayAnalytics
 
 jobs:
-  live_update:
-    name: Live Update (Today, Tomorrow & Target Dates)
+  full_sync:
+    name: Full Sync (All Dates - Daily & Advance)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
 
     steps:
       - name: Set up Python
@@ -36,10 +34,10 @@ jobs:
             git clone --depth 1 https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ env.DATA_REPO }}.git repo
           fi
 
-      - name: Run Incremental Update (Today, Tomorrow & Target Dates - Daily & Advance)
+      - name: Run Full Historical Sync (All Dates - Daily & Advance)
         run: |
           cd repo
-          python incremental_update.py --only all
+          python full_sync.py --only all --workers 12 --refresh-meta
 
       - name: Push Data to MintBox04/DayAnalytics
         run: |
@@ -49,13 +47,13 @@ jobs:
 
           git add data/datewise data/logsmain daywise/cache/target_dates.json daywise/cache/imgesdb_cache.json || true
           CURRENT_TIME=$(date -u +'%Y-%m-%d %H:%M:%S UTC')
-          git commit -m "Auto-update: today, tomorrow & target dates (daily+advance) - $CURRENT_TIME [skip ci]" || echo "No changes to commit"
+          git commit -m "Full sync: all dates (daily+advance) - $CURRENT_TIME [skip ci]" || echo "No changes to commit"
 
           for i in {1..20}; do
             echo "Push attempt $i to ${{ env.DATA_REPO }}..."
             git pull --rebase --autostash origin main || true
             if git push origin main; then
-              echo "Successfully pushed live update to ${{ env.DATA_REPO }}"
+              echo "Successfully pushed full sync to ${{ env.DATA_REPO }}"
               break
             fi
             sleep 5
